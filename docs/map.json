@@ -1,0 +1,40 @@
+{
+ "name": "TinyMap",
+ "width": 15103,
+ "height": 7658,
+ "tile": 512,
+ "background": "#FAF7EE",
+ "landmarks": [
+  {
+   "name": "Pyramide du Louvre",
+   "px": 6357.54,
+   "py": 3817.68
+  },
+  {
+   "name": "Sainte-Chapelle",
+   "px": 6479.04,
+   "py": 5812.92
+  },
+  {
+   "name": "Saint-Eustache",
+   "px": 9554.4,
+   "py": 4502.46
+  },
+  {
+   "name": "Bourse de Commerce",
+   "px": 8773.08,
+   "py": 4296.839999999999
+  },
+  {
+   "name": "Colonne Vendôme",
+   "px": 7233.179999999999,
+   "py": 1731.06
+  },
+  {
+   "name": "Palais-Royal",
+   "px": 7461.96,
+   "py": 3580.14
+  }
+ ],
+ "credits": "© IGN BD TOPO · Ville de Paris · © OpenStreetMap contributors · peint par FLUX.2 klein"
+}

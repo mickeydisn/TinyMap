@@ -1,0 +1,22 @@
+[project]
+name = "tinymap"
+version = "0.1.0"
+description = "Isometric tiny map of Paris built from open data"
+requires-python = ">=3.12"
+dependencies = [
+    "requests",
+    "shapely>=2",
+    "pyproj",
+    "pillow",
+    "osmium>=4.4.0",
+]
+
+[project.scripts]
+tinymap = "tinymap.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["tinymap"]

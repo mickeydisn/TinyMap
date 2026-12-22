@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>TinyMap · Paris</title>
+  <link rel="stylesheet" href="css/viewer.css">
+</head>
+<body>
+  <div id="viewer" aria-label="Map of Paris"></div>
+
+  <header class="panel search">
+    <input id="search" type="search" placeholder="Find a landmark" autocomplete="off" spellcheck="false" aria-label="Find a landmark">
+    <ul id="results" hidden></ul>
+  </header>
+
+  <nav class="panel controls" aria-label="Zoom">
+    <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+    <button id="zoom-out" type="button" aria-label="Zoom out">&minus;</button>
+    <button id="home" type="button" aria-label="Reset view">&#8962;</button>
+    <button id="fullscreen" type="button" aria-label="Full screen">&#x26F6;</button>
+  </nav>
+
+  <footer class="panel credits" id="credits"></footer>
+
+  <noscript><p class="noscript">This map needs JavaScript.</p></noscript>
+
+  <script src="https://cdn.jsdelivr.net/npm/openseadragon@4.1.0/build/openseadragon/openseadragon.min.js"
+          integrity="sha384-4BsIv4BUV37POdA1NZ6UcVAsFk96MQXmFLog7pWs+JP+a8k2XjilfManEVdWDxTe" crossorigin="anonymous"></script>
+  <script src="js/viewer.js"></script>
+</body>
+</html>

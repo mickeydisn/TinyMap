@@ -1,0 +1,59 @@
+[
+ {
+  "file": "eiffel_tower.stl",
+  "name": "Eiffel Tower",
+  "lat": 48.8584,
+  "lon": 2.2945,
+  "height_m": 324,
+  "rotation_deg": 45,
+  "color": "#7A5C46"
+ },
+ {
+  "file": "arc_de_triomphe.glb",
+  "name": "Arc de Triomphe",
+  "lat": 48.8738,
+  "lon": 2.295,
+  "height_m": 50,
+  "rotation_deg": 0
+ },
+ {
+  "file": "grand_palais.glb",
+  "name": "Grand Palais",
+  "lat": 48.8662,
+  "lon": 2.3125,
+  "height_m": 62,
+  "rotation_deg": 0
+ },
+ {
+  "file": "notre_dame.glb",
+  "name": "Notre-Dame de Paris",
+  "lat": 48.853,
+  "lon": 2.3499,
+  "height_m": 96,
+  "rotation_deg": 0
+ },
+ {
+  "file": "sacre_coeur.glb",
+  "name": "Sacre-Coeur",
+  "lat": 48.8867,
+  "lon": 2.3431,
+  "height_m": 90,
+  "rotation_deg": 0
+ },
+ {
+  "file": "pantheon.glb",
+  "name": "Pantheon",
+  "lat": 48.8462,
+  "lon": 2.3464,
+  "height_m": 92,
+  "rotation_deg": 0
+ },
+ {
+  "file": "colonne_de_juillet.glb",
+  "name": "Colonne de Juillet (Bastille column)",
+  "lat": 48.8529,
+  "lon": 2.3692,
+  "height_m": 50,
+  "rotation_deg": 0
+ }
+]
