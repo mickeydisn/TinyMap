@@ -41,6 +41,9 @@ from itertools import accumulate
 import numpy as np
 from mathutils import Matrix, Vector, geometry
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import haussmann
+
 # --------------------------------------------------------------------------- constants
 SLAB_DEPTH = 25.0        # slab bottom at z = -25
 WATER_DEPTH = 4.0        # water surface at z = -4, quay walls rise from it to the ground
@@ -118,6 +121,10 @@ MAT_SPEC = {  # name: (roughness, specular)
 }
 
 COLL = None
+LIGHT_PEN = False        # --light-pen: ink for the watercolour filter (tinymap/wash.py)
+DETAIL = False           # --detail: Paris facades and roofs (haussmann.py)
+FX = set()               # --fx: render variants (see ink.py)
+LIDAR = None             # (grid, meta) when the scene carries LiDAR HD roofs (tinymap/enrich.py)
 TMPL = "tmpl_"           # prefix of datablocks that survive between tiles
 
 
@@ -155,7 +162,20 @@ def parse_args():
     p.add_argument("--photo-texel", type=float, default=0.5, help="metres per texel of the photo texture")
     p.add_argument("--denoise", default="BALANCED", choices=["HIGH", "BALANCED", "FAST"],
                    help="OpenImageDenoise quality (HIGH is slowest)")
+    p.add_argument("--detail", action="store_true", help="balconies, shopfronts, dormers, chimneys")
+    p.add_argument("--light-pen", action="store_true", help="ink drawing without hatching, pale shadows")
+    p.add_argument("--fx", default="", help="render variants, comma separated: depth, ao, variety")
     a = p.parse_args(argv)
+    global DETAIL, LIGHT_PEN, FX
+    DETAIL, LIGHT_PEN = a.detail, a.light_pen
+    FX = set(filter(None, a.fx.split(",")))
+    if DETAIL:       # late afternoon: a lower, warmer sun and long shadows; darker carriageways
+        global SUN_RAY, SH_X, SH_Y
+        SUN_RAY = Vector((0.72, 0.45, -0.56)).normalized()
+        SH_X, SH_Y = SUN_RAY.x / -SUN_RAY.z, SUN_RAY.y / -SUN_RAY.z
+        C["road"] = hex_lin("#BDB2A4")
+        C["quay"] = hex_lin("#C4B59C")      # stone embankments, and no teal stripe round the base
+        C["zinc"] = [hex_lin(h) for h in ("#6585A8", "#7293B0", "#5A7698", "#7E9AAE", "#6C86A0")]
     if not a.out and not a.tiles:
         p.error("need --out (single image) or --tiles DIR")
     crop = None
@@ -575,6 +595,11 @@ def add_windows(buf, ring, h, rng):
             z_top -= FLOOR_H
 
 
+HERE = sys.modules[__name__]
+GROUND_MIN_H = 7.0       # lower buildings keep the plain style
+CHURCHES = ("saint", "sainte", "église", "chapelle", "notre-dame")
+
+
 def add_building(bd, idx, B):
     rings = oriented_polygon(bd.get("polygon") or [])
     if not rings:
@@ -586,6 +611,8 @@ def add_building(bd, idx, B):
     area = abs(signed_area(rings[0])) - sum(abs(signed_area(r)) for r in rings[1:])
     wb = B["walls"]
     rb = B["roofs"]
+    if DETAIL:
+        rings = [haussmann.simplify(r) for r in rings]
 
     if kind == "light":
         wcol = rng.choice(C["glass"])
@@ -608,6 +635,33 @@ def add_building(bd, idx, B):
         wcol = rng.choice(C["stone"])
         rcol = rng.choice(C["zinc"])
         wall_buf, roof_buf = wb, rb
+
+    style = bd.get("style") if DETAIL else None
+    era, steep, flat = "haussmann", None, False
+    if DETAIL and kind in ("house", "commercial") and style is None:
+        era = haussmann.era(bd.get("year"))
+        wcol = haussmann.wall_colour(HERE, bd.get("walls_m"), rng) or wcol
+        steep, top, flat = haussmann.roof_colours(HERE, bd.get("roof_m"), rng)
+        rcol = top or rcol
+        flat = flat or era == "modern" or bd.get("flat_roof", False)
+        if bd.get("lidar") == "fused":
+            flat = bd.get("flat_roof", False)          # the survey knows better than the era
+        if era == "old" and not bd.get("lidar"):
+            rh = max(rh, 4.2)
+    if DETAIL and "variety" in FX:
+        wcol, rcol = haussmann.jitter(wcol, rng, 0.12), haussmann.jitter(rcol, rng, 0.15)
+    if DETAIL and bd.get("roof_rgb"):                  # the material seen on the orthophoto
+        rcol = haussmann.jitter(hex_lin(bd["roof_rgb"]), rng, 0.04)
+        if bd.get("roof_material") in ("tile", "green", "terrace", "glass"):
+            steep = rcol
+    if DETAIL and bd.get("wall_rgb"):                  # the wall seen in the street pictures (tinymap/facades.py)
+        wcol = hex_lin(bd["wall_rgb"])
+    if style == "glasscourt":
+        haussmann.glasscourt(HERE, rings, h, B)
+        return 1
+    if style in ("louvre", "pavilion"):
+        rcol = hex_lin(rng.choice(haussmann.SLATE))
+        rh = max(rh, 6.5)
 
     # walls
     for ring in rings:
@@ -633,7 +687,21 @@ def add_building(bd, idx, B):
 
     # roof: two-tier mansard by insetting the eave polygon, or a flat top
     roofed = False
-    if rh >= 1.0 and kind != "light":
+    detail = DETAIL and kind in ("house", "commercial") and h >= GROUND_MIN_H
+    if style == "pavilion":
+        haussmann.pavilion(HERE, rings, h, rng, B)
+        roofed, detail = True, True
+    elif detail and bd.get("lidar") == "fused":
+        roofed = haussmann.fused_roof(HERE, rings, h, bd.get("profile"), bd.get("features"), rcol, wcol, steep, rng, B,
+                                          party=bd.get("party"), dormer_at=bd.get("dormers"), stacks_at=bd.get("stacks"))
+    elif detail and bd.get("lidar") and LIDAR is not None:
+        roofed = haussmann.lidar_roof(HERE, rings, h, LIDAR, rcol, steep, B)
+    elif detail and flat:
+        roofed = False
+    elif detail:
+        roofed = haussmann.roof(HERE, rings, h, max(rh, 5.0 if area > haussmann.PALACE_AREA else 3.2),
+                                rcol, wcol, rng, B, steep=steep)
+    if not roofed and rh >= 1.0 and kind != "light" and not (detail and flat):
         for D in (2.6, 1.8, 1.1):
             if area < D * D * 4.0:
                 continue
@@ -658,8 +726,18 @@ def add_building(bd, idx, B):
             break
     if not roofed:
         roof_buf.cap(rings, h, rcol, up=True)
+        if detail:
+            haussmann.seams(HERE, rings, h, hex_lin("#3D5068"), rng, B)
+        for r in rings:
+            haussmann.ridge(r, h, B, hex_lin("#D3DCE4"))
+        haussmann.clutter(HERE, rings, h, rcol, rng, B)
 
-    if kind != "light":
+    if detail:
+        palace = bd.get("palace", area > haussmann.PALACE_AREA)
+        for ring in rings:
+            haussmann.facade(HERE, ring, h, wcol, palace, rng, B, era=era, floors=bd.get("floors"),
+                             protected=bd.get("protected", False), shop_rgb=bd.get("shop_rgb"))
+    elif kind != "light":
         for ring in rings:
             add_windows(B["windows"], ring, h, rng)
     return 1
@@ -753,6 +831,21 @@ def add_part(p, idx, B):
             else:
                 wall_quad(wb, a, b, z0a, h1, wcol)
 
+    name = (p.get("name") or "").lower()
+    civil = DETAIL and h0 <= 0 and h1 >= GROUND_MIN_H and area > 150 and not any(w in name for w in CHURCHES)
+    mansard = civil and (rh < 0.5 or shape == "flat")
+    if civil:
+        for r in rings:
+            haussmann.facade(HERE, r, h1, wcol, True, rng, B)
+        if mansard:
+            slim = [haussmann.simplify(r) for r in rings]
+            if haussmann.roof(HERE, slim, h1, 4.0, rng.choice(C["zinc"]), wcol, rng, B):
+                return 1
+            haussmann.seams(HERE, rings, h1, hex_lin("#3D5068"), rng, B)
+            for r in rings:
+                haussmann.ridge(r, h1, B, hex_lin("#D3DCE4"))
+            haussmann.clutter(HERE, rings, h1, rcol, rng, B)
+
     # roof: flat cap, gable halves, hipped (inset top), round profile, or pyramid (fallback)
     inset = None
     if shape == "hipped" and len(rings) == 1 and rh >= 0.5:
@@ -783,6 +876,8 @@ def add_part(p, idx, B):
                 continue
             rbuf.poly([Vector((a0[0], a0[1], h1)), Vector((a1[0], a1[1], h1)), apex], rcol,
                       Vector((ey / L, -ex / L, 1.0)))
+        if DETAIL and "pyramide" in name:
+            haussmann.lattice(HERE, ring, apex, B)
     return 1
 
 
@@ -830,11 +925,14 @@ def build_geometry(S, sel):
     for i in sel.get("parts", []):
         npart += add_part(S["parts"][i], i, B)
 
+    for i in sel.get("props", []):
+        haussmann.prop(HERE, S["props"][i], B)
+
     trees = []
     for i in sel.get("trees", []):
         t = S["trees"][i]
         x, y, h = float(t[0]), float(t[1]), float(t[2]) if len(t) > 2 else 8.0
-        trees.append((i, x, y, max(h, 3.0)))
+        trees.append((i, x, y, max(h, 3.0), int(t[3]) if len(t) > 3 else None))
         tw = max(0.25, 0.035 * h)
         add_box(B["trunks"], x, y, tw, tw, 0.2, 0.2 + 0.5 * h, C["trunk"])
     return B, trees, nb, npart
@@ -964,7 +1062,10 @@ def photo_texture(ortho, x0, y0, x1, y1, texel, name):
 # --------------------------------------------------------------------------- trees, models
 def make_foliage_variants():
     variants = []
-    for i in range(3):
+    colours = C["foliage"]
+    if "variety" in FX:      # more greens: plane trees light, chestnuts dark, a few already turning
+        colours = colours + [hex_lin(c) for c in ("#93B16A", "#4F7A42", "#A3A45A")]
+    for i in range(len(colours)):
         rng = random.Random(555 + i)
         bm = bmesh.new()
         bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.5)
@@ -976,18 +1077,22 @@ def make_foliage_variants():
         bm.free()
         for p in me.polygons:
             p.use_smooth = False
-        me.materials.append(make_material(f"foliage_{i}", C["foliage"][i], attr=False))
+        me.materials.append(make_material(f"foliage_{i}", colours[i], attr=False))
         variants.append(me)
     return variants
 
 
 def place_trees(trees, variants):
-    for i, x, y, h in trees:
+    for i, x, y, h, species in trees:
         rng = random.Random(4242 + 7919 * i)  # keyed on the tree's index, not on tile order
-        ob = bpy.data.objects.new(f"tree_{i}", variants[rng.randrange(len(variants))])
+        pick = rng.randrange(len(variants))
+        if species is not None:               # surveyed species: one crown colour per species
+            pick = species % 3 + (3 * rng.randrange(len(variants) // 3) if len(variants) > 3 else 0)
+        ob = bpy.data.objects.new(f"tree_{i}", variants[pick])
         r = 0.3 * h * rng.uniform(0.9, 1.15)
+        tall = 1.0 + (0.45 if "variety" in FX and pick % 3 == 0 else 0.0)   # tilleuls: narrower, taller
         ob.location = (x, y, 0.2 + 0.62 * h)
-        ob.scale = (r * 2.0, r * 2.0, r * 2.3)  # icosphere diameter 1 -> radius r
+        ob.scale = (r * 2.0 / tall ** 0.5, r * 2.0 / tall ** 0.5, r * 2.3 * tall)  # icosphere diameter 1 -> radius r
         ob.rotation_euler = (0.0, 0.0, rng.uniform(0, math.tau))
         COLL.objects.link(ob)
 
@@ -1289,7 +1394,7 @@ class Index:
             if not bb:
                 continue
             H = max(float(bd.get("height") or 0.0) + 1.4 * float(bd.get("roof_height") or 0.0), 3.0)
-            push("buildings", i, bb, 0.0, H + 1.0, shadow_h=H)
+            push("buildings", i, bb, 0.0, H + (8.0 if DETAIL else 1.0), shadow_h=H)
         for i, p in enumerate(S.get("parts", [])):
             bb = poly_bbox(p.get("polygon"))
             if not bb:
@@ -1297,6 +1402,13 @@ class Index:
             H = max(float(p.get("height") or 0.0), float(p.get("min_height") or 0.0)) + \
                 float(p.get("roof_height") or 0.0) * 1.2 + 1.0
             push("parts", i, bb, 0.0, H, shadow_h=H)
+        for i, p in enumerate(S.get("props", [])):
+            x, y = p["x"], p["y"]
+            if p.get("pts"):                   # a slab may be long: index its whole outline
+                bb = poly_bbox(p["pts"])
+                push("props", i, (bb[0] - 1, bb[1] - 1, bb[2] + 1, bb[3] + 1), 0.0, p.get("z1", 1.0) + 1.0)
+            else:
+                push("props", i, (x - 6, y - 6, x + 6, y + 6), 0.0, 6.0)
         for i, t in enumerate(S.get("trees", [])):
             x, y = float(t[0]), float(t[1])
             h = float(t[2]) if len(t) > 2 else 8.0
@@ -1311,6 +1423,8 @@ class Index:
         self.umax = max(it[3][2] for it in items)
         self.vmin = min(it[3][1] for it in items)
         self.vmax = max(it[3][3] for it in items)
+        if os.environ.get("TINYMAP_EXTENT"):      # a part of a bigger scene, on that scene's pixel grid
+            self.umin, self.umax, self.vmin, self.vmax = map(float, os.environ["TINYMAP_EXTENT"].split(","))
         self.W = math.ceil((self.umax - self.umin) * scale)
         self.H = math.ceil((self.vmax - self.vmin) * scale)
         self.px = []
@@ -1425,6 +1539,7 @@ def run_tiles(S, args, base_dir, view, tmpl, ortho):
     write_json_atomic(os.path.join(out_dir, "render.json"), {
         "width": idx.W, "height": idx.H, "tile": T, "scale": S_px, "background": BG_HEX,
         "rows": rows, "cols": cols, "margin": M, "landmarks": landmarks,
+        "extent": [idx.umin, idx.umax, idx.vmin, idx.vmax],
     })
     keep = parse_only(args.only)
     photo_cats = set(args.photo_cats.split(",")) if args.colors == "photo" else set()
@@ -1571,6 +1686,9 @@ def main():
     base_dir = os.path.dirname(os.path.abspath(args.scene))
     with open(args.scene) as f:
         S = json.load(f)
+    global LIDAR
+    if S.get("meta", {}).get("lidar"):
+        LIDAR = (np.load(S["meta"]["lidar"]["path"]), S["meta"]["lidar"])
 
     clear_scene()
     scene = bpy.context.scene

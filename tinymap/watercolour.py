@@ -14,7 +14,7 @@ import time
 
 import numpy as np
 import shapely
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 from shapely.geometry import Point, Polygon, shape
 from shapely.ops import unary_union
 
@@ -29,6 +29,8 @@ WEB = config.OUT_DIR / "web-watercolour"
 
 INK_TILE, INK_SCALE = 2560, 8          # ink is drawn at 8 px/m ...
 SHRINK = 0.6                           # ... and painted at 4.8 px/m
+AZIMUTH, ELEVATION = 45, 30
+SLAB_DEPTH = 25                        # as in render/blender_scene.py
 WINDOW, STRIDE = 1024, 832             # repaint window and step (both multiples of 16)
 INK_PAPER = (247, 240, 222)
 PAPER = (250, 247, 238)
@@ -88,7 +90,7 @@ def ink() -> Image.Image:
     subprocess.run([config.BLENDER, "--background", "--python-exit-code", "1", "--python",
                     str(config.ROOT / "render" / "ink.py"), "--", "--scene", str(SCENE), "--tiles", str(tiles),
                     "--tile", str(INK_TILE), "--scale", str(INK_SCALE), "--margin", "64", "--colors", "map",
-                    "--azimuth", "45", "--elevation", "30", "--samples", "1"], check=True,
+                    "--azimuth", str(AZIMUTH), "--elevation", str(ELEVATION), "--samples", "1"], check=True,
                    stdout=(WORK / "ink.log").open("w"))
     info = json.loads((tiles / "render.json").read_text())
     size = round(INK_TILE * SHRINK)
@@ -184,11 +186,119 @@ def remove_invented_water(painted: Image.Image, source: np.ndarray) -> Image.Ima
     pavement = tone * np.clip(0.35 + 0.7 * lum / 215, 0.55, 1.04)
     fixed = Image.composite(Image.fromarray(pavement.clip(0, 255).astype(np.uint8)), painted, soft)
 
-    # The side of the base (large dark brown areas; thin ink lines are opened away) gets a plain earth wash.
-    side = Image.fromarray((((sr - sb > 3) & (sr + sg + sb < 375)) * 255).astype(np.uint8))
-    side = side.filter(ImageFilter.MinFilter(9)).filter(ImageFilter.MaxFilter(11)).filter(ImageFilter.GaussianBlur(1))
-    earth = np.array([186, 168, 146], np.float32) * (0.75 + 0.25 * lum / 215)
-    return Image.composite(Image.fromarray(earth.clip(0, 255).astype(np.uint8)), fixed, side)
+    return fixed
+
+
+def clear_invented_things(painted: Image.Image, source: np.ndarray) -> Image.Image:
+    """Where the ink drawing is bare pavement over a wide area, the paint must be bare too: the model likes
+    to put houses and trees there."""
+    pixels = source.astype(np.int16)
+    r, g, b = pixels[..., 0], pixels[..., 1], pixels[..., 2]
+    pale = (r > 205) & (g > 195) & (b > 170) & (r - b > 8)
+    # the outline of the base itself does not count as a drawn thing
+    inland = Image.fromarray((land_mask(source) * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(11))
+    lines = Image.fromarray((((pixels.sum(-1) < 450) & (np.asarray(inland) > 0)) * 255).astype(np.uint8))
+    near = np.asarray(lines.resize((lines.width // 4, lines.height // 4), Image.BOX).point(lambda v: 255 * (v > 20))
+                      .filter(ImageFilter.MaxFilter(9)).resize(lines.size, Image.NEAREST)) > 0
+    mask = Image.fromarray(((pale & ~near) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3))
+    bare = pale & ~near & land_mask(source)
+    if not bare.any():
+        return painted
+    # match the tone the model gave the ground, or the cleared parts show as pale patches around things
+    tone = np.median(np.asarray(painted)[bare], axis=0) / np.median(source[bare], axis=0)
+    wash = np.clip(source.astype(np.float32) * tone, 0, 255)
+    return Image.composite(Image.fromarray(wash.astype(np.uint8)), painted, mask)
+
+
+def repair_roofs(painted: Image.Image, source: np.ndarray) -> Image.Image:
+    """No pools or trees on the zinc roofs: turquoise and green paint there goes back to blue-grey."""
+    r, g, b = (source[..., i].astype(np.int16) for i in range(3))
+    zinc = (b - r > 12) & (b - g >= 0) & (g - r < 32)
+    pixels = np.asarray(painted, np.int16)
+    pr, pg, pb = pixels[..., 0], pixels[..., 1], pixels[..., 2]
+    wrong = zinc & (pg - pr > 10) & (pg - pb > -14)
+    mask = Image.fromarray((wrong * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3))
+    mask = mask.filter(ImageFilter.GaussianBlur(1.5))
+    lum = pixels.mean(-1, keepdims=True).astype(np.float32)
+    slate = np.array([186, 203, 214], np.float32) * np.clip(0.3 + 0.75 * lum / 205, 0.45, 1.12)
+    fixed = Image.composite(Image.fromarray(slate.clip(0, 255).astype(np.uint8)), painted, mask)
+    # the model bleaches sunlit zinc to cream: give the roofs part of their drawn hue back, keep its shading
+    roofs = Image.fromarray((zinc * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.8))
+    base = np.asarray(fixed, np.float32)
+    drawn = source.astype(np.float32)
+    tinted = drawn * (base.mean(-1, keepdims=True) / np.maximum(drawn.mean(-1, keepdims=True), 1)) ** 0.8
+    mixed = base * 0.55 + tinted * 0.45
+    # it also smooths the seams away on wide roofs: press the drawn lines back on
+    lum_drawn = Image.fromarray(drawn.mean(-1).astype(np.uint8))
+    local = np.asarray(lum_drawn.filter(ImageFilter.BoxBlur(4)), np.float32)
+    line = np.clip((local - np.asarray(lum_drawn, np.float32) - 4) / 35, 0, 1)
+    mixed *= 1 - 0.3 * line[..., None]
+    return Image.composite(Image.fromarray(mixed.clip(0, 255).astype(np.uint8)), fixed, roofs)
+
+
+def keep_bright_colours(painted: Image.Image, source: np.ndarray) -> Image.Image:
+    """Cars, buses, awnings and clothes come out washed out: give them part of their drawn colour back."""
+    r, g, b = (source[..., i].astype(np.int16) for i in range(3))
+    bright = ((r - g > 45) | (r - b > 95) | ((g - r > 55) & (g - b > 15)))
+    mask = Image.fromarray((bright * 140).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.8))
+    return Image.composite(Image.fromarray(source), painted, mask)
+
+
+def draw_base_side(image: Image.Image, info: dict) -> Image.Image:
+    """Paint the side of the base from the geometry: the model draws windows, trees and stains on it."""
+    scene = json.loads(SCENE.read_text(encoding="utf-8"))
+    az, el = np.radians(AZIMUTH), np.radians(ELEVATION)
+    camera = np.array([np.sin(az) * np.cos(el), -np.cos(az) * np.cos(el), np.sin(el)])
+    right = np.cross(-camera, [0, 0, 1])
+    right /= np.linalg.norm(right)
+    up = np.cross(right, -camera)
+
+    def project(x, y, z):
+        point = np.array([x, y, z])
+        return np.array([point @ right, -(point @ up)]) * INK_SCALE * SHRINK
+
+    # the pixel grid's origin, recovered from a landmark whose pixel position the renderer recorded
+    mark, seen = scene["landmarks"][0], info["landmarks"][0]
+    origin = np.array([seen["px"], seen["py"]]) * SHRINK - project(mark["x"], mark["y"], mark.get("height") or 0)
+
+    def pixel(p, z):
+        return tuple(project(p[0], p[1], z) + origin)
+
+    side = Image.new("L", image.size, 0)
+    top = Image.new("L", image.size, 0)
+    edges = []
+    for polygon in scene["boundary"]:
+        ring = polygon[0]
+        if Polygon(ring).exterior.is_ccw is False:
+            ring = ring[::-1]
+        ImageDraw.Draw(top).polygon([pixel(p, 0) for p in ring], fill=255)
+        for p, q in zip(ring, ring[1:] + ring[:1]):
+            normal = np.array([q[1] - p[1], p[0] - q[0], 0.0])
+            if normal @ camera <= 0:
+                continue
+            quad = [pixel(p, 0), pixel(q, 0), pixel(q, -SLAB_DEPTH), pixel(p, -SLAB_DEPTH)]
+            ImageDraw.Draw(side).polygon(quad, fill=255)
+            edges.append((quad, abs(normal[0]) > abs(normal[1])))
+    mask = np.asarray(side.filter(ImageFilter.MaxFilter(9))).astype(bool) & ~np.asarray(top).astype(bool)
+
+    earth = Image.new("RGB", image.size, PAPER)
+    pen = ImageDraw.Draw(earth)
+    for quad, east in edges:
+        pen.polygon(quad, fill=(176, 158, 137) if east else (196, 179, 157))
+    for quad, _ in edges:
+        pen.line([quad[0], quad[1]], fill=(92, 76, 66), width=3)
+        pen.line([quad[3], quad[2]], fill=(92, 76, 66), width=3)
+    grain = np.random.default_rng(1).normal(0, 1, (image.height // 24 + 1, image.width // 24 + 1))
+    grain = Image.fromarray((128 + grain * 40).clip(0, 255).astype(np.uint8)).resize(image.size, Image.BICUBIC)
+    textured = np.asarray(earth, np.float32) * (1 + (np.asarray(grain, np.float32)[..., None] - 128) / 2400)
+    # below the base there is only paper
+    below = np.asarray(side.filter(ImageFilter.MaxFilter(9))) == 0
+    result = np.asarray(image).copy()
+    result[mask] = textured.clip(0, 255).astype(np.uint8)[mask]
+    lowest = np.asarray(top).astype(bool) | ~below
+    paper_under = ~lowest & (np.cumsum(mask, axis=0) > 0)
+    result[paper_under] = PAPER
+    return Image.fromarray(result)
 
 
 def assemble(source_image: Image.Image) -> None:
@@ -212,9 +322,13 @@ def assemble(source_image: Image.Image) -> None:
 
     # flat paper outside the city, so the separate squares leave no boxes in the background
     mask = Image.fromarray((land_mask(source) * 255).astype(np.uint8))
-    mask = mask.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(3))
+    mask = mask.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(1.2))
     painted = remove_invented_water(Image.fromarray(acc.clip(0, 255).astype(np.uint8)), source)
+    painted = clear_invented_things(repair_roofs(painted, source), source)
+    painted = keep_bright_colours(painted, source)
     final = Image.composite(painted, Image.new("RGB", painted.size, PAPER), mask)
+    info = json.loads((WORK / "ink" / "render.json").read_text())
+    final = draw_base_side(final, info)
     final.save(WORK / "paris-watercolour.png")
 
     tiles = WORK / "tiles"
@@ -225,7 +339,6 @@ def assemble(source_image: Image.Image) -> None:
             tile = Image.new("RGB", (size, size), PAPER)
             tile.paste(final, (-col * size, -row * size))
             tile.save(tiles / f"r{row}_c{col}.png")
-    info = json.loads((WORK / "ink" / "render.json").read_text())
     info.update(width=width, height=height, tile=size, scale=INK_SCALE * SHRINK,
                 background="#%02X%02X%02X" % PAPER,
                 landmarks=[{"name": m["name"], "px": m["px"] * SHRINK, "py": m["py"] * SHRINK}

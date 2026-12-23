@@ -20,7 +20,7 @@ from . import config
 
 DZI_TILE = 512
 JPEG_QUALITY = 86
-CREDITS = "© IGN BD TOPO & BD ORTHO · Ville de Paris · © OpenStreetMap contributors"
+CREDITS = "© IGN BD TOPO, BD ORTHO & LiDAR HD · Ville de Paris · © OpenStreetMap contributors"
 
 WEB_SRC = config.ROOT / "web"
 DEFAULT_TILES = config.OUT_DIR / "tiles"

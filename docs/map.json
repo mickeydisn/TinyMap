@@ -1,40 +1,195 @@
 {
  "name": "TinyMap",
- "width": 15103,
- "height": 7658,
+ "width": 78115,
+ "height": 39146,
  "tile": 512,
- "background": "#FAF7EE",
+ "background": "#F7F0DE",
  "landmarks": [
   {
+   "name": "Tour Eiffel",
+   "px": 28170.5,
+   "py": 12978.4
+  },
+  {
+   "name": "Arc de Triomphe",
+   "px": 33179.7,
+   "py": 11601.3
+  },
+  {
    "name": "Pyramide du Louvre",
-   "px": 6357.54,
-   "py": 3817.68
+   "px": 37515.7,
+   "py": 17949.8
+  },
+  {
+   "name": "Notre-Dame de Paris",
+   "px": 37884.2,
+   "py": 20433.3
+  },
+  {
+   "name": "Sacré-Cœur",
+   "px": 47166.0,
+   "py": 14518.6
+  },
+  {
+   "name": "Panthéon",
+   "px": 34933.3,
+   "py": 21135.0
+  },
+  {
+   "name": "Tour Montparnasse",
+   "px": 28653.4,
+   "py": 18805.2
+  },
+  {
+   "name": "Opéra Garnier",
+   "px": 40122.9,
+   "py": 15679.1
   },
   {
    "name": "Sainte-Chapelle",
-   "px": 6479.04,
-   "py": 5812.92
+   "px": 37616.9,
+   "py": 19612.5
   },
   {
    "name": "Saint-Eustache",
-   "px": 9554.4,
-   "py": 4502.46
+   "px": 40179.8,
+   "py": 18520.4
   },
   {
    "name": "Bourse de Commerce",
-   "px": 8773.08,
-   "py": 4296.839999999999
+   "px": 39528.7,
+   "py": 18349.0
   },
   {
    "name": "Colonne Vendôme",
-   "px": 7233.179999999999,
-   "py": 1731.06
+   "px": 38245.4,
+   "py": 16210.9
+  },
+  {
+   "name": "Obélisque de la Concorde",
+   "px": 35939.4,
+   "py": 15713.6
+  },
+  {
+   "name": "Tour Saint-Jacques",
+   "px": 39251.5,
+   "py": 19695.1
+  },
+  {
+   "name": "Saint-Sulpice",
+   "px": 34154.7,
+   "py": 19256.2
+  },
+  {
+   "name": "Église de la Madeleine",
+   "px": 37975.3,
+   "py": 15299.8
+  },
+  {
+   "name": "Hôtel de Ville",
+   "px": 39495.0,
+   "py": 20204.0
+  },
+  {
+   "name": "Centre Pompidou",
+   "px": 40845.9,
+   "py": 19647.5
+  },
+  {
+   "name": "Colonne de Juillet",
+   "px": 41884.2,
+   "py": 22564.8
+  },
+  {
+   "name": "Gare du Nord",
+   "px": 47827.6,
+   "py": 16868.3
+  },
+  {
+   "name": "Gare de Lyon",
+   "px": 40395.3,
+   "py": 24443.3
+  },
+  {
+   "name": "Gare de l'Est",
+   "px": 47263.8,
+   "py": 17929.5
+  },
+  {
+   "name": "Grand Palais",
+   "px": 34375.8,
+   "py": 14626.2
+  },
+  {
+   "name": "Institut de France",
+   "px": 36515.3,
+   "py": 18561.8
+  },
+  {
+   "name": "Musée d'Orsay",
+   "px": 35295.1,
+   "py": 17090.7
+  },
+  {
+   "name": "Opéra Bastille",
+   "px": 41711.1,
+   "py": 22854.6
+  },
+  {
+   "name": "Dôme des Invalides",
+   "px": 30850.8,
+   "py": 16175.2
+  },
+  {
+   "name": "Église Saint-Augustin",
+   "px": 38840.8,
+   "py": 13687.5
+  },
+  {
+   "name": "Église Saint-Paul-Saint-Louis",
+   "px": 40781.9,
+   "py": 21567.4
+  },
+  {
+   "name": "Porte Saint-Denis",
+   "px": 43765.7,
+   "py": 18344.5
+  },
+  {
+   "name": "Porte Saint-Martin",
+   "px": 44169.8,
+   "py": 18777.0
+  },
+  {
+   "name": "Fontaine Saint-Michel",
+   "px": 36679.1,
+   "py": 20018.1
+  },
+  {
+   "name": "Basilique Sainte-Clotilde",
+   "px": 33226.9,
+   "py": 16508.9
+  },
+  {
+   "name": "Grande Mosquée de Paris",
+   "px": 35437.9,
+   "py": 22902.9
+  },
+  {
+   "name": "Arènes de Lutèce",
+   "px": 35942.2,
+   "py": 22252.7
+  },
+  {
+   "name": "Place de la Nation",
+   "px": 45729.2,
+   "py": 26210.2
   },
   {
    "name": "Palais-Royal",
-   "px": 7461.96,
-   "py": 3580.14
+   "px": 38436.1,
+   "py": 17751.8
   }
  ],
- "credits": "© IGN BD TOPO · Ville de Paris · © OpenStreetMap contributors · peint par FLUX.2 klein"
+ "credits": "© IGN BD TOPO, BD ORTHO & LiDAR HD · Ville de Paris · © OpenStreetMap contributors"
 }

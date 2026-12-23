@@ -1,0 +1,160 @@
+:root {
+  --bg: #F6F1E8;
+  --ink: #2b2620;
+  --panel: rgba(255, 252, 246, 0.92);
+  --line: rgba(43, 38, 32, 0.14);
+  --accent: #8a5a2b;
+  --shadow: 0 1px 3px rgba(43, 38, 32, 0.18);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-text-size-adjust: 100%;
+}
+
+#viewer {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  touch-action: none;
+}
+
+/* Floating panels share one look. */
+.panel {
+  position: fixed;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  z-index: 10;
+}
+
+/* Search: top left. */
+.search {
+  top: 12px;
+  left: 12px;
+  width: min(300px, calc(100vw - 24px));
+}
+
+.search input {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  font-size: 16px; /* avoids the iOS zoom on focus */
+  color: var(--ink);
+  outline: none;
+}
+
+.search input:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 8px; }
+
+.search ul {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  border-top: 1px solid var(--line);
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.search li button {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.search li button:hover,
+.search li button:focus-visible,
+.search li button.active { background: rgba(138, 90, 43, 0.12); outline: none; }
+
+.search ul[hidden] { display: none; }
+
+/* Zoom buttons: right, vertically centred. */
+.controls {
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+.controls button {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 20px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.controls button + button { border-top: 1px solid var(--line); }
+.controls button:hover, .controls button:focus-visible { background: rgba(138, 90, 43, 0.12); outline: none; }
+
+/* Credits: bottom left. The navigator is OpenSeadragon's default, top right. */
+.credits {
+  left: 12px;
+  bottom: 12px;
+  max-width: calc(100vw - 180px);
+  padding: 5px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #5b5247;
+}
+
+.noscript { position: fixed; inset: 0; display: grid; place-items: center; margin: 0; }
+
+/* Landmark labels are positioned by OpenSeadragon overlays. */
+.label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 252, 246, 0.85);
+  color: var(--ink);
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: var(--shadow);
+  transition: opacity 0.25s ease;
+}
+
+/* Navigator minimap: OpenSeadragon draws it; keep it on-theme. */
+.navigator {
+  border: 1px solid var(--line) !important;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+  background: var(--bg) !important;
+}
+
+@media (max-width: 600px) {
+  .search { top: 8px; left: 8px; right: 96px; width: auto; } /* leaves room for the navigator */
+  .controls { right: 8px; }
+  .controls button { width: 40px; height: 40px; }
+  .credits { left: 8px; bottom: 8px; max-width: calc(100vw - 16px); font-size: 11px; }
+  .label { font-size: 12px; }
+}
